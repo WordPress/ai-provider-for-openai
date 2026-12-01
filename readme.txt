@@ -1,7 +1,7 @@
 === AI Provider for OpenAI ===
 Contributors:      wordpressdotorg
 Tags:              ai, openai, gpt, artificial-intelligence, connector
-Requires at least: 6.9
+Requires at least: 7.0
 Tested up to:      7.2
 Stable tag:        1.3.0
 Requires PHP:      7.4
@@ -27,8 +27,7 @@ Available models are dynamically discovered from the OpenAI API, including GPT m
 **Requirements:**
 
 * PHP 7.4 or higher
-* For WordPress 6.9, the [wordpress/php-ai-client](https://github.com/WordPress/php-ai-client) package must be installed
-* For WordPress 7.0 and above, no additional changes are required
+* WordPress 7.0 or higher
 * OpenAI API key
 
 == Installation ==
