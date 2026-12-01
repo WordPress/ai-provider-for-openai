@@ -4,7 +4,7 @@
  * Plugin Name:       AI Provider for OpenAI
  * Plugin URI:        https://github.com/WordPress/ai-provider-for-openai
  * Description:       AI Provider for OpenAI for the WordPress AI Client.
- * Requires at least: 6.9
+ * Requires at least: 7.0
  * Requires PHP:      7.4
  * Version:           1.3.0
  * Author:            WordPress AI Team
