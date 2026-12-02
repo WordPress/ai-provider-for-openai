@@ -26,6 +26,11 @@ if (file_exists($composerAutoload)) {
     require_once $sdkAutoload;
 }
 
+// The package autoloader only runs inside WordPress, so stand in for it here.
+if (!defined('ABSPATH')) {
+    define('ABSPATH', dirname(__DIR__) . '/');
+}
+
 // Load this package's classes.
 require_once dirname(__DIR__) . '/src/autoload.php';
 
