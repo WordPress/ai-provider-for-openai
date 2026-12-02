@@ -1,9 +1,9 @@
 === AI Provider for OpenAI ===
 Contributors:      wordpressdotorg
 Tags:              ai, openai, gpt, artificial-intelligence, connector
-Requires at least: 6.9
-Tested up to:      7.1
-Stable tag:        1.1.0
+Requires at least: 7.0
+Tested up to:      7.2
+Stable tag:        1.3.0
 Requires PHP:      7.4
 License:           GPL-2.0-or-later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -27,8 +27,7 @@ Available models are dynamically discovered from the OpenAI API, including GPT m
 **Requirements:**
 
 * PHP 7.4 or higher
-* For WordPress 6.9, the [wordpress/php-ai-client](https://github.com/WordPress/php-ai-client) package must be installed
-* For WordPress 7.0 and above, no additional changes are required
+* WordPress 7.0 or higher
 * OpenAI API key
 
 == Installation ==
@@ -48,6 +47,31 @@ Visit the [OpenAI Platform](https://platform.openai.com/) to create an account a
 No, this plugin requires the PHP AI Client plugin to be installed and activated. It provides the OpenAI-specific implementation that the PHP AI Client uses.
 
 == Changelog ==
+
+= 1.3.0 - 2026-11-18 =
+
+**Added**
+
+- Extensible OpenAI API profiles for alternate request routing, request preparation, response normalization, model catalog parsing, operation support, and cache identity. Profiles can be supplied through profile-aware authentication or the `ai_provider_for_openai_api_profile` filter ([#41](https://github.com/WordPress/ai-provider-for-openai/pull/41)).
+- Preserve standard OpenAI behavior when no profile is supplied, and reject unsupported operations before authentication or transport ([#41](https://github.com/WordPress/ai-provider-for-openai/pull/41)).
+- Support for classifying documented GPT-6 models (`gpt-6-astra`, `gpt-6-luna`, `gpt-6-sol`, and `gpt-6.1-sol`) as reasoning models that accept text and image input ([#54](https://github.com/WordPress/ai-provider-for-openai/pull/54)).
+
+**Fixed**
+
+- Avoid listing models when resolving explicit OpenAI text model IDs, so model lookup doesn’t depend on the models-list endpoint. ([#23](https://github.com/WordPress/ai-provider-for-openai/pull/23)).
+- Provider logo URL resolution for symlinked plugin installations to avoid WordPress 7.0 “doing it wrong” notices and ensure valid assets are recognized ([#49](https://github.com/WordPress/ai-provider-for-openai/pull/49)).
+
+= 1.2.0 - 2026-09-21 =
+
+**Added**
+
+* Support for text to speech conversion ([#42](https://github.com/WordPress/ai-provider-for-openai/pull/42)).
+* PHPUnit CI matrix for `wordpress/php-ai-client` versions 1.3.1 and 1.4.0 ([#39](https://github.com/WordPress/ai-provider-for-openai/pull/39)).
+* WordPress Playground preview blueprint ([#46](https://github.com/WordPress/ai-provider-for-openai/pull/46)).
+
+**Changed**
+
+* Preserve reasoning items and reasoning token usage across multi-turn Responses API calls ([#26](https://github.com/WordPress/ai-provider-for-openai/pull/26)).
 
 = 1.1.0 - 2026-08-17 =
 

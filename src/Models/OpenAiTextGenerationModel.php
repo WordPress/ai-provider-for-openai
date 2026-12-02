@@ -25,7 +25,9 @@ use WordPress\AiClient\Results\Enums\FinishReasonEnum;
 use WordPress\AiClient\Tools\DTO\FunctionCall;
 use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
 use WordPress\AiClient\Tools\DTO\WebSearch;
+use WordPress\OpenAiAiProvider\Provider\OpenAiApiOperation;
 use WordPress\OpenAiAiProvider\Provider\OpenAiProvider;
+use WordPress\OpenAiAiProvider\Traits\OpenAiApiProfileContextTrait;
 
 /**
  * Class for an OpenAI text generation model using the Responses API.
@@ -67,6 +69,8 @@ use WordPress\OpenAiAiProvider\Provider\OpenAiProvider;
  */
 class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGenerationModelInterface
 {
+    use OpenAiApiProfileContextTrait;
+
     /**
      * Maps OpenAI-safe function names back to the original client tool names.
      *
@@ -94,21 +98,42 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         $httpTransporter = $this->getHttpTransporter();
 
         $params = $this->prepareGenerateTextParams($prompt);
+        $authentication = $this->getRequestAuthentication();
+        $apiProfile = $this->getOpenAiApiProfile();
+        $operation = OpenAiApiOperation::GENERATE_TEXT;
+
+        if ($apiProfile !== null && !$apiProfile->supportsOperation($operation)) {
+            throw new RuntimeException(
+                'The selected OpenAI API profile does not support text generation.'
+            );
+        }
+
+        $defaultUrl = OpenAiProvider::url('responses');
+        $requestUrl = $apiProfile !== null
+            ? $apiProfile->getRequestUrl($defaultUrl, 'responses', $operation)
+            : $defaultUrl;
 
         $request = new Request(
             HttpMethodEnum::POST(),
-            OpenAiProvider::url('responses'),
+            $requestUrl,
             ['Content-Type' => 'application/json'],
             $params,
             $this->getRequestOptions()
         );
 
+        if ($apiProfile !== null) {
+            $request = $apiProfile->prepareRequest($request, $operation);
+        }
+
         // Add authentication credentials to the request.
-        $request = $this->getRequestAuthentication()->authenticateRequest($request);
+        $request = $authentication->authenticateRequest($request);
 
         // Send and process the request.
         $response = $httpTransporter->send($request);
         ResponseUtil::throwIfNotSuccessful($response);
+        if ($apiProfile !== null) {
+            $response = $apiProfile->normalizeResponse($response, $operation);
+        }
         return $this->parseResponseToGenerativeAiResult($response);
     }
 
@@ -304,7 +329,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
     /**
      * Extracts top-level reasoning items from a message's thought-channel parts.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @param Message $message The message to inspect.
      * @return list<array<string, mixed>> Reasoning items to send as top-level input.
@@ -589,11 +614,17 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         if (is_array($functionDeclarations)) {
             foreach ($functionDeclarations as $functionDeclaration) {
                 $openAiName = $this->openAiFunctionName($functionDeclaration->getName());
+                /*
+                 * Strict mode is turned off, so that the schema is used as it is: optional
+                 * properties stay optional, and keywords strict mode does not support, such as
+                 * `uniqueItems`, do not make the API reject the request.
+                 */
                 $tool = [
                     'type' => 'function',
                     'name' => $openAiName,
                     'description' => $functionDeclaration->getDescription(),
                     'parameters' => $functionDeclaration->getParameters(),
+                    'strict' => false,
                 ];
                 // Older SDKs can still use request-level policy without per-function annotations.
                 $metadata = method_exists($functionDeclaration, 'getMetadata')
@@ -883,7 +914,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
     /**
      * Parses a reasoning output item into a thought-channel MessagePart.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @param array<string, mixed> $outputItem The reasoning output item from the API response.
      * @return MessagePart|null The reasoning part, or null if there is nothing to round-trip.
@@ -928,7 +959,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
     /**
      * Builds a TokenUsage DTO from the API usage block.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @param array<string, mixed> $usage The usage block from the API response.
      * @return TokenUsage The token usage DTO.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WordPress\OpenAiAiProvider\Models;
 
 use WordPress\AiClient\Common\Exception\InvalidArgumentException;
+use WordPress\AiClient\Common\Exception\RuntimeException;
 use WordPress\AiClient\Files\DTO\File;
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
@@ -20,7 +21,9 @@ use WordPress\AiClient\Results\DTO\Candidate;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
 use WordPress\AiClient\Results\DTO\TokenUsage;
 use WordPress\AiClient\Results\Enums\FinishReasonEnum;
+use WordPress\OpenAiAiProvider\Provider\OpenAiApiOperation;
 use WordPress\OpenAiAiProvider\Provider\OpenAiProvider;
+use WordPress\OpenAiAiProvider\Traits\OpenAiApiProfileContextTrait;
 
 /**
  * Class for an OpenAI text-to-speech conversion model using the Audio Speech API.
@@ -28,11 +31,13 @@ use WordPress\OpenAiAiProvider\Provider\OpenAiProvider;
  * Uses the `/audio/speech` endpoint to synthesize speech from text with models
  * such as `tts-1`, `tts-1-hd`, and `gpt-4o-mini-tts`.
  *
- * @since n.e.x.t
+ * @since 1.2.0
  */
 class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
     TextToSpeechConversionModelInterface
 {
+    use OpenAiApiProfileContextTrait;
+
     /**
      * Default voice used when none is configured.
      */
@@ -59,7 +64,7 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
     /**
      * {@inheritDoc}
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      */
     public function convertTextToSpeechResult(array $prompt): GenerativeAiResult
     {
@@ -68,13 +73,25 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
         $mimeType = $this->prepareOutputMimeType();
         $params   = $this->prepareConvertParams($prompt, $mimeType);
 
+        $apiProfile = $this->getOpenAiApiProfile();
+        $operation = OpenAiApiOperation::CONVERT_TEXT_TO_SPEECH;
+        if ($apiProfile !== null && !$apiProfile->supportsOperation($operation)) {
+            throw new RuntimeException('The selected OpenAI API profile does not support text-to-speech conversion.');
+        }
+
+        $defaultUrl = OpenAiProvider::url('audio/speech');
+
         $request = new Request(
             HttpMethodEnum::POST(),
-            OpenAiProvider::url('audio/speech'),
+            $apiProfile !== null ? $apiProfile->getRequestUrl($defaultUrl, 'audio/speech', $operation) : $defaultUrl,
             ['Content-Type' => 'application/json'],
             $params,
             $this->getRequestOptions()
         );
+
+        if ($apiProfile !== null) {
+            $request = $apiProfile->prepareRequest($request, $operation);
+        }
 
         // Add authentication credentials to the request.
         $request = $this->getRequestAuthentication()->authenticateRequest($request);
@@ -82,6 +99,9 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
         // Send and process the request.
         $response = $httpTransporter->send($request);
         ResponseUtil::throwIfNotSuccessful($response);
+        if ($apiProfile !== null) {
+            $response = $apiProfile->normalizeResponse($response, $operation);
+        }
 
         return $this->parseResponseToGenerativeAiResult($response, $mimeType);
     }
@@ -89,7 +109,7 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
     /**
      * Prepares the request parameters for the Audio Speech API.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @param list<Message> $prompt   The prompt messages containing the text.
      * @param string        $mimeType The resolved output MIME type.
@@ -133,7 +153,7 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
      * The Audio Speech API accepts a single block of text, so this concatenates
      * the text parts found across the prompt messages.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @param list<Message> $prompt The prompt messages.
      * @return string The text to convert to speech.
@@ -163,7 +183,7 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
     /**
      * Resolves the voice to use, falling back to the default.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @return string The voice identifier.
      */
@@ -177,7 +197,7 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
     /**
      * Resolves the output MIME type, defaulting and validating against supported types.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @return string A supported audio MIME type.
      * @throws InvalidArgumentException If the configured MIME type is unsupported.
@@ -207,7 +227,7 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
      * The Audio Speech API returns raw audio bytes rather than JSON, so the body
      * is base64-encoded into an inline audio file.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @param Response $response The HTTP response containing raw audio bytes.
      * @param string   $mimeType The MIME type of the returned audio.
@@ -244,7 +264,7 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
      * The Audio Speech API does not return an identifier, so one is generated
      * locally for the result.
      *
-     * @since n.e.x.t
+     * @since 1.2.0
      *
      * @return string The result identifier.
      */
