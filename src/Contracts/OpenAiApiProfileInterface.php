@@ -35,8 +35,11 @@ interface OpenAiApiProfileInterface
      *
      * LIST_MODELS is required for provider availability and model discovery.
      * Returning false for it makes the provider unavailable on a cache miss.
+     * TOOL_SEARCH enables hosted tool search within GENERATE_TEXT; return true only
+     * when the endpoint accepts the `tool_search` tool and `defer_loading` functions.
      *
      * @since 1.3.0
+     * @since n.e.x.t Adds the TOOL_SEARCH capability.
      *
      * @param string $operation One of the OpenAiApiOperation constants.
      * @return bool True if the operation is supported, false otherwise.

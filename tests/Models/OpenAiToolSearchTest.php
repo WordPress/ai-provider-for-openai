@@ -12,6 +12,10 @@ use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
 use WordPress\AiClient\Providers\DTO\ProviderMetadata;
 use WordPress\AiClient\Providers\Enums\ProviderTypeEnum;
+use WordPress\AiClient\Providers\Http\Contracts\HttpTransporterInterface;
+use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
+use WordPress\AiClient\Providers\Http\DTO\Request;
+use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
 use WordPress\AiClient\Providers\Http\DTO\Response;
 use WordPress\AiClient\Providers\Http\Exception\ResponseException;
 use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
@@ -20,7 +24,10 @@ use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
 use WordPress\AiClient\Tools\DTO\FunctionResponse;
 use WordPress\AiClient\Tools\DTO\WebSearch;
+use WordPress\OpenAiAiProvider\Contracts\OpenAiApiProfileAwareAuthenticationInterface;
+use WordPress\OpenAiAiProvider\Contracts\OpenAiApiProfileInterface;
 use WordPress\OpenAiAiProvider\Models\OpenAiTextGenerationModel;
+use WordPress\OpenAiAiProvider\Provider\OpenAiApiOperation;
 
 /**
  * Tests provider-owned policy, function annotations, and server-managed continuation.
@@ -71,6 +78,15 @@ class OpenAiToolSearchTest extends TestCase
             'old' => ['gpt-5.2', 11, [], false],
             'unknown' => ['custom-model', 11, [], false],
             'specialized' => ['gpt-5.4-codex', 11, [], false],
+            'mini' => ['gpt-5.4-mini', 11, [], true],
+            'nano' => ['gpt-5.4-nano', 11, [], false],
+            'later minor' => ['gpt-5.5', 11, [], true],
+            'later snapshot' => ['gpt-5.5-pro-2026-06-01', 11, [], true],
+            'chat alias' => ['gpt-5.5-chat-latest', 11, [], false],
+            'gpt-6 variant' => ['gpt-6-astra', 11, [], true],
+            'gpt-6 point release' => ['gpt-6.1-sol', 11, [], true],
+            'gpt-6 codex' => ['gpt-6-codex', 11, [], false],
+            'older family' => ['gpt-4.1', 11, [], false],
             'request opt out' => ['gpt-5.4', 11, ['deferredLoading' => false], false],
             'request opt in' => ['gpt-5.4', 1, ['deferredLoading' => true], true],
             'empty request opt in' => ['gpt-5.4', 0, ['deferredLoading' => true], false],
@@ -97,6 +113,7 @@ class OpenAiToolSearchTest extends TestCase
      */
     public function testAnnotations(array $options, array $metadata, array $expected): void
     {
+        $this->requireAnnotations();
         $model = $this->model('gpt-5.4', count($metadata), $options, $metadata);
         $before = $model->getConfig()->toArray();
         $params = $this->invoke($model, 'prepareGenerateTextParams', [$this->prompt()]);
@@ -141,6 +158,9 @@ class OpenAiToolSearchTest extends TestCase
      */
     public function testInvalidPolicy(array $options, array $metadata): void
     {
+        if ($metadata !== []) {
+            $this->requireAnnotations();
+        }
         $this->expectException(InvalidArgumentException::class);
         $model = $this->model('gpt-5.4', 1, $options, [$metadata]);
         $this->invoke($model, 'prepareGenerateTextParams', [$this->prompt()]);
@@ -260,6 +280,209 @@ class OpenAiToolSearchTest extends TestCase
         $response = new Response(200, [], (string) json_encode(['output' => $this->searchItems()]));
         $this->expectException(ResponseException::class);
         $this->invoke($this->model(), 'parseResponseToGenerativeAiResult', [$response]);
+    }
+
+    /**
+     * Tests alternate API profiles keep functions eager unless they opt in to tool search.
+     */
+    public function testApiProfileMustOptIn(): void
+    {
+        foreach ([false, true] as $optIn) {
+            $operations = [OpenAiApiOperation::GENERATE_TEXT];
+            if ($optIn) {
+                $operations[] = OpenAiApiOperation::TOOL_SEARCH;
+            }
+            $model = $this->model('gpt-5.4', 11);
+            $model->setRequestAuthentication($this->profileAuthentication($operations));
+            $params = $this->invoke($model, 'prepareGenerateTextParams', [$this->prompt()]);
+            $this->assertSame($optIn, in_array('tool_search', array_column($params['tools'], 'type'), true));
+            $this->assertSame($optIn, $params['tools'][0]['defer_loading'] ?? false);
+        }
+    }
+
+    /**
+     * Tests a rejected tool search request is retried once with eager functions.
+     */
+    public function testRejectedToolSearchRetriesEagerly(): void
+    {
+        $rejection = new Response(400, [], (string) json_encode(['error' => [
+            'message' => "The 'tool_search' tool is not supported with this model.",
+            'type' => 'invalid_request_error', 'param' => 'tools', 'code' => null,
+        ]]));
+        $transporter = $this->transporter([$rejection, $this->textResponse()]);
+        $model = $this->model('gpt-5.4', 11);
+        $model->setRequestAuthentication(new ApiKeyRequestAuthentication('test-key'));
+        $model->setHttpTransporter($transporter);
+
+        $result = $model->generateTextResult($this->prompt());
+
+        $this->assertSame('resp_2', $result->getId());
+        $this->assertCount(2, $transporter->sent);
+        $this->assertContains(['type' => 'tool_search'], $transporter->sent[0]['tools']);
+        $this->assertNotContains(['type' => 'tool_search'], $transporter->sent[1]['tools']);
+        $this->assertCount(11, $transporter->sent[1]['tools']);
+        foreach ($transporter->sent[1]['tools'] as $tool) {
+            $this->assertArrayNotHasKey('defer_loading', $tool);
+        }
+    }
+
+    /**
+     * Tests unrelated errors, and errors for eager requests, are not retried.
+     *
+     * @dataProvider noRetryProvider
+     * @param int $count The number of functions.
+     * @param string $message The API error message.
+     */
+    public function testOtherErrorsAreNotRetried(int $count, string $message): void
+    {
+        $error = new Response(400, [], (string) json_encode(['error' => ['message' => $message]]));
+        $transporter = $this->transporter([$error, $this->textResponse()]);
+        $model = $this->model('gpt-5.4', $count);
+        $model->setRequestAuthentication(new ApiKeyRequestAuthentication('test-key'));
+        $model->setHttpTransporter($transporter);
+
+        try {
+            $model->generateTextResult($this->prompt());
+            $this->fail('The failed response should be thrown.');
+        } catch (\Exception $e) {
+            $this->assertCount(1, $transporter->sent);
+        }
+    }
+
+    /**
+     * Provides errors that must not trigger an eager retry.
+     *
+     * @return array<string, array{int, string}> Test cases.
+     */
+    public static function noRetryProvider(): array
+    {
+        return [
+            'unrelated error' => [11, 'Invalid value for temperature.'],
+            'eager request' => [1, "The 'tool_search' tool is not supported with this model."],
+        ];
+    }
+
+    /**
+     * Skips annotation cases on SDK versions before 1.5.0.
+     */
+    private function requireAnnotations(): void
+    {
+        if (!method_exists(FunctionDeclaration::class, 'getAnnotations')) {
+            $this->markTestSkipped('Function annotations require php-ai-client 1.5.0 or later.');
+        }
+    }
+
+    /**
+     * Creates authentication bound to an alternate API profile.
+     *
+     * @param list<string> $operations Supported operations.
+     * @return OpenAiApiProfileAwareAuthenticationInterface The authentication.
+     */
+    private function profileAuthentication(array $operations): OpenAiApiProfileAwareAuthenticationInterface
+    {
+        $profile = new class ($operations) implements OpenAiApiProfileInterface {
+            /** @var list<string> */
+            private array $operations;
+
+            /** @param list<string> $operations Supported operations. */
+            public function __construct(array $operations)
+            {
+                $this->operations = $operations;
+            }
+
+            public function getCacheKey(): string
+            {
+                return 'tool-search-test';
+            }
+
+            public function supportsOperation(string $operation): bool
+            {
+                return in_array($operation, $this->operations, true);
+            }
+
+            public function getRequestUrl(string $defaultUrl, string $path, string $operation): string
+            {
+                return $defaultUrl;
+            }
+
+            public function prepareRequest(Request $request, string $operation): Request
+            {
+                return $request;
+            }
+
+            public function normalizeResponse(Response $response, string $operation): Response
+            {
+                return $response;
+            }
+
+            public function parseModelMetadataList(Response $response): ?array
+            {
+                return null;
+            }
+        };
+
+        return new class ($profile) extends ApiKeyRequestAuthentication implements
+            OpenAiApiProfileAwareAuthenticationInterface
+        {
+            private OpenAiApiProfileInterface $profile;
+
+            public function __construct(OpenAiApiProfileInterface $profile)
+            {
+                parent::__construct('test-key');
+                $this->profile = $profile;
+            }
+
+            public function getOpenAiApiProfile(): OpenAiApiProfileInterface
+            {
+                return $this->profile;
+            }
+        };
+    }
+
+    /**
+     * Creates a transporter that returns queued responses and records request data.
+     *
+     * @param list<Response> $responses The responses to return in order.
+     * @return HttpTransporterInterface&object{sent: list<array<string, mixed>>} The transporter.
+     */
+    private function transporter(array $responses): HttpTransporterInterface
+    {
+        return new class ($responses) implements HttpTransporterInterface {
+            /** @var list<array<string, mixed>> */
+            public array $sent = [];
+
+            /** @var list<Response> */
+            private array $responses;
+
+            /** @param list<Response> $responses The responses to return in order. */
+            public function __construct(array $responses)
+            {
+                $this->responses = $responses;
+            }
+
+            public function send(Request $request, ?RequestOptions $options = null): Response
+            {
+                $this->sent[] = $request->getData() ?? [];
+                return array_shift($this->responses) ?? new Response(500, []);
+            }
+        };
+    }
+
+    /**
+     * Provides a successful text response.
+     *
+     * @return Response The response.
+     */
+    private function textResponse(): Response
+    {
+        return new Response(200, [], (string) json_encode([
+            'id' => 'resp_2',
+            'status' => 'completed',
+            'output' => [[
+                'type' => 'message', 'role' => 'assistant', 'status' => 'completed',
+                'content' => [['type' => 'output_text', 'text' => 'Done']],
+            ]],
+        ]));
     }
 
     /**

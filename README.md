@@ -77,8 +77,13 @@ $result = AiClient::prompt('Find the relevant content')
     ->generateTextResult();
 ```
 
-The initial model allowlist is `gpt-5.4`, `gpt-5.4-pro`, and their dated snapshots.
-Other models retain eager loading, even if their names look newer. This experiment
+Eligible models follow OpenAI's documented "GPT-5.4 and later" range: `gpt-5.4` and
+later GPT-5.x base, `-pro`, and `-mini` models (for example `gpt-5.5`), named GPT-6+
+variants (for example `gpt-6-astra` or `gpt-6.1-sol`), and their dated snapshots.
+Variants without verified support, such as `-nano`, `-codex`, and `-chat-latest`
+aliases, retain eager loading. If OpenAI or an alternate endpoint rejects `tool_search`
+or `defer_loading` (HTTP 400/422 naming either), the provider retries the request once
+with every function eager instead of failing. This experiment
 uses **OpenAI-managed conversation state**, not stateless message replay. Requests
 with `store: false`, replayed model messages/reasoning, or function results without
 a `previous_response_id` keep functions eager. The provider never changes `store`
@@ -90,7 +95,7 @@ restricted tool choice does not accidentally become a discovery call.
 
 ### Function annotations and request options
 
-Generic function metadata can opt individual functions in or keep them eager:
+Function annotations can opt individual functions in or keep them eager:
 
 ```php
 $weather = new \WordPress\AiClient\Tools\DTO\FunctionDeclaration(
@@ -127,16 +132,13 @@ Precedence on an eligible model/request:
 
 The threshold accepts a non-negative integer or `false`. `0` defers any non-empty
 inventory unless an individual function opts out. Search is added only if at least
-one function is deferred. `deferredLoading` values must be booleans. Unknown metadata
-is ignored, not copied into OpenAI tools or parameter schemas. Both policy options
+one function is deferred. `deferredLoading` values must be booleans. Unknown annotations
+are ignored, not copied into OpenAI tools or parameter schemas. Both policy options
 are consumed locally and never sent to OpenAI.
 
-Per-function annotations require the generic `FunctionDeclaration::getMetadata()`
-extension in [php-ai-client #282](https://github.com/WordPress/php-ai-client/pull/282).
-Automatic and request-level policy also work on older SDKs without that accessor.
-This development branch follows the SDK PR as a **development-only** dependency to
-test annotations; replace its branch constraint with a released version before
-releasing this experiment. No new core message types or model options are required.
+Per-function annotations require `FunctionDeclaration::getAnnotations()`, added in
+php-ai-client 1.5.0. Automatic and request-level policy also work on older SDKs
+(1.3.1+) without that accessor. No new core message types or model options are required.
 
 ### Conversation history and execution
 
@@ -189,7 +191,8 @@ especially when replaying history containing previously loaded tools.
 - [Vercel's Anthropic provider](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic)
   similarly uses provider-defined search and deferred-loading options.
 
-Research checked 2026-09-09. The `>10` threshold is a tunable experiment, not an OpenAI
+Research checked 2026-09-09; model range rechecked 2026-12-02 (OpenAI lists
+`tool_search` for `gpt-5.4-mini` but not `gpt-5.4-nano`). The `>10` threshold is a tunable experiment, not an OpenAI
 requirement or a measured performance guarantee. Compare eager vs automatic behavior
 on the same tasks at 10, 11, 20, and 50 functions, including small and large schemas.
 Measure task success, wrong/missed tool selections, total input/output tokens, cache
@@ -219,6 +222,8 @@ WordPress integrations may also supply or replace a profile with the `ai_provide
 When no profile-aware authentication is bound and no filter supplies a profile, request and cache behavior is unchanged. The filter also runs for plain API-key authentication, so a supplied profile can route that API key to its chosen endpoint.
 
 Profiles must support `OpenAiApiOperation::LIST_MODELS`: provider availability and model discovery use the model catalog, including on cache misses. Other operations (text, images, embeddings, and text-to-speech) may be rejected individually before credentials are applied or a request is sent.
+
+Hosted tool search is opt-in for profiles: functions stay eager unless `supportsOperation(OpenAiApiOperation::TOOL_SEARCH)` returns true. Return true only when the profile's endpoint accepts the `tool_search` tool and `defer_loading` functions.
 
 ### Maintainers
 
