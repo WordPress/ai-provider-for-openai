@@ -679,7 +679,7 @@ class OpenAiModelMetadataDirectory extends AbstractOpenAiCompatibleModelMetadata
             }
 
             // Prefer '-mini' models over others with a suffix.
-            if (isset($aMatches[2]) && isset($bMatches[2])) {
+            if (isset($aMatches[2])) {
                 if ($aMatches[2] === '-mini' && $bMatches[2] !== '-mini') {
                     return -1;
                 }

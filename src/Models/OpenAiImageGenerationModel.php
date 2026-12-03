@@ -154,6 +154,8 @@ class OpenAiImageGenerationModel extends AbstractOpenAiCompatibleImageGeneration
      * {@inheritDoc}
      *
      * @since 1.0.0
+     *
+     * @return array<string, mixed> The parameters for the API request.
      */
     protected function prepareGenerateImageParams(array $prompt): array
     {
