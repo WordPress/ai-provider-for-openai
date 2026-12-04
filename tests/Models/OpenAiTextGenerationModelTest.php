@@ -330,7 +330,7 @@ class OpenAiTextGenerationModelTest extends TestCase
     /**
      * Tests that function tools turn off strict mode and keep their parameters unchanged.
      *
-     * @since n.e.x.t
+     * @since 1.3.1
      */
     public function testFunctionToolsTurnOffStrictMode(): void
     {
