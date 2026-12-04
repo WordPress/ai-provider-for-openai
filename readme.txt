@@ -42,9 +42,9 @@ Available models are dynamically discovered from the OpenAI API, including GPT m
 
 Visit the [OpenAI Platform](https://platform.openai.com/) to create an account and generate an API key.
 
-= Does this plugin work without the PHP AI Client? =
+= Do I need to install the PHP AI Client separately? =
 
-No, this plugin requires the PHP AI Client plugin to be installed and activated. It provides the OpenAI-specific implementation that the PHP AI Client uses.
+No. WordPress 7.0 and later include the PHP AI Client in core. Install AI Provider for OpenAI to add OpenAI support to the built-in client.
 
 == Changelog ==
 
