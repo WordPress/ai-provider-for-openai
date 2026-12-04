@@ -95,10 +95,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
      */
     final public function generateTextResult(array $prompt): GenerativeAiResult
     {
-        $httpTransporter = $this->getHttpTransporter();
-
         $params = $this->prepareGenerateTextParams($prompt);
-        $authentication = $this->getRequestAuthentication();
         $apiProfile = $this->getOpenAiApiProfile();
         $operation = OpenAiApiOperation::GENERATE_TEXT;
 
@@ -107,6 +104,37 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
                 'The selected OpenAI API profile does not support text generation.'
             );
         }
+
+        $response = $this->sendGenerateTextRequest($params);
+        if ($this->isToolSearchRejection($params, $response)) {
+            // Retry once with eager functions when a model or endpoint rejects hosted tool search.
+            /** @var list<array<string, mixed>> $tools Prepared by prepareToolsParam(). */
+            $tools = $params['tools'];
+            $params['tools'] = $this->removeToolSearch($tools);
+            $response = $this->sendGenerateTextRequest($params);
+        }
+
+        ResponseUtil::throwIfNotSuccessful($response);
+        if ($apiProfile !== null) {
+            $response = $apiProfile->normalizeResponse($response, $operation);
+        }
+        return $this->parseResponseToGenerativeAiResult($response);
+    }
+
+    /**
+     * Sends prepared parameters to the Responses API, applying any API profile and authentication.
+     *
+     * @since n.e.x.t
+     *
+     * @param array<string, mixed> $params The prepared request parameters.
+     * @return Response The raw HTTP response.
+     */
+    private function sendGenerateTextRequest(array $params): Response
+    {
+        $httpTransporter = $this->getHttpTransporter();
+        $authentication = $this->getRequestAuthentication();
+        $apiProfile = $this->getOpenAiApiProfile();
+        $operation = OpenAiApiOperation::GENERATE_TEXT;
 
         $defaultUrl = OpenAiProvider::url('responses');
         $requestUrl = $apiProfile !== null
@@ -128,13 +156,57 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         // Add authentication credentials to the request.
         $request = $authentication->authenticateRequest($request);
 
-        // Send and process the request.
-        $response = $httpTransporter->send($request);
-        ResponseUtil::throwIfNotSuccessful($response);
-        if ($apiProfile !== null) {
-            $response = $apiProfile->normalizeResponse($response, $operation);
+        return $httpTransporter->send($request);
+    }
+
+    /**
+     * Checks whether a failed response rejected the hosted tool search configuration.
+     *
+     * @since n.e.x.t
+     *
+     * @param array<string, mixed> $params The parameters that were sent.
+     * @param Response $response The raw HTTP response.
+     * @return bool Whether an eager retry can recover the request.
+     */
+    protected function isToolSearchRejection(array $params, Response $response): bool
+    {
+        if (
+            !in_array($response->getStatusCode(), [400, 422], true)
+            || !is_array($params['tools'] ?? null)
+            || !in_array(['type' => 'tool_search'], $params['tools'], true)
+        ) {
+            return false;
         }
-        return $this->parseResponseToGenerativeAiResult($response);
+
+        $data = $response->getData();
+        $error = is_array($data['error'] ?? null) ? $data['error'] : [];
+        $details = array_filter(
+            [$error['message'] ?? null, $error['param'] ?? null, $error['code'] ?? null],
+            'is_string'
+        );
+
+        return preg_match('/tool_search|defer_loading/i', implode(' ', $details)) === 1;
+    }
+
+    /**
+     * Removes hosted tool search and function deferral, leaving every function eager.
+     *
+     * @since n.e.x.t
+     *
+     * @param list<array<string, mixed>> $tools The prepared tools parameter.
+     * @return list<array<string, mixed>> The tools without hosted search.
+     */
+    protected function removeToolSearch(array $tools): array
+    {
+        $eagerTools = [];
+        foreach ($tools as $tool) {
+            if (($tool['type'] ?? null) === 'tool_search') {
+                continue;
+            }
+            unset($tool['defer_loading']);
+            $eagerTools[] = $tool;
+        }
+        return $eagerTools;
     }
 
     /**
@@ -204,11 +276,18 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         $webSearch = $config->getWebSearch();
         $customOptions = $config->getCustomOptions();
 
+        // Provider policy, not an OpenAI wire parameter or a core model requirement.
+        unset($customOptions['openai_tool_search_threshold'], $customOptions['deferredLoading']);
+
         if (is_array($functionDeclarations) || $webSearch) {
             $params['tools'] = $this->prepareToolsParam(
                 $functionDeclarations,
                 $webSearch
             );
+            if (!$this->supportsToolSearchInput($params['input'])) {
+                // Stateless history cannot retain discovery items with the current SDK message types.
+                $params['tools'] = $this->removeToolSearch($params['tools']);
+            }
         }
 
         /*
@@ -592,6 +671,9 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         $tools = [];
         $this->openAiFunctionNameMap = [];
         $this->clientFunctionNameMap = [];
+        $deferByDefault = $this->shouldUseToolSearch(count($functionDeclarations ?? []));
+        $canDefer = $this->supportsToolSearch();
+        $useToolSearch = false;
 
         if (is_array($functionDeclarations)) {
             foreach ($functionDeclarations as $functionDeclaration) {
@@ -601,14 +683,32 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
                  * properties stay optional, and keywords strict mode does not support, such as
                  * `uniqueItems`, do not make the API reject the request.
                  */
-                $tools[] = [
+                $tool = [
                     'type' => 'function',
                     'name' => $openAiName,
                     'description' => $functionDeclaration->getDescription(),
                     'parameters' => $functionDeclaration->getParameters(),
                     'strict' => false,
                 ];
+                // Annotations were added in php-ai-client 1.5.0. Older SDKs use request-level policy only.
+                $annotations = method_exists($functionDeclaration, 'getAnnotations')
+                    ? $functionDeclaration->getAnnotations() : [];
+                if (
+                    array_key_exists('deferredLoading', $annotations)
+                    && !is_bool($annotations['deferredLoading'])
+                ) {
+                    throw new InvalidArgumentException('Function annotation deferredLoading must be a boolean.');
+                }
+                if ($canDefer && ($annotations['deferredLoading'] ?? $deferByDefault)) {
+                    $tool['defer_loading'] = true;
+                    $useToolSearch = true;
+                }
+                $tools[] = $tool;
             }
+        }
+
+        if ($useToolSearch) {
+            $tools[] = ['type' => 'tool_search'];
         }
 
         if ($webSearch) {
@@ -619,6 +719,137 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         }
 
         return $tools;
+    }
+
+    /**
+     * Checks whether hosted search should optimize this request's function declarations.
+     *
+     * Uses a conservative model allowlist rather than assuming every newer or specialized
+     * model supports tool search. The threshold is an experimental provider policy.
+     *
+     * @since n.e.x.t
+     *
+     * @param int $functionCount The number of declared application functions.
+     * @return bool Whether to defer functions and enable hosted search.
+     */
+    protected function shouldUseToolSearch(int $functionCount): bool
+    {
+        $options = $this->getConfig()->getCustomOptions();
+        $threshold = array_key_exists('openai_tool_search_threshold', $options)
+            ? $options['openai_tool_search_threshold'] : 10;
+        if ($threshold !== false && (!is_int($threshold) || $threshold < 0)) {
+            throw new InvalidArgumentException('openai_tool_search_threshold must be a non-negative integer or false.');
+        }
+        if (array_key_exists('deferredLoading', $options) && !is_bool($options['deferredLoading'])) {
+            throw new InvalidArgumentException('The deferredLoading custom option must be a boolean.');
+        }
+
+        return $this->supportsToolSearch()
+            && (($options['deferredLoading'] ?? false) || ($threshold !== false && $functionCount > $threshold));
+    }
+
+    /**
+     * Checks whether the model, API profile, and request options allow hosted tool search.
+     *
+     * @since n.e.x.t
+     *
+     * @return bool Whether deferred tools can be used.
+     */
+    protected function supportsToolSearch(): bool
+    {
+        $options = $this->getConfig()->getCustomOptions();
+        if (
+            ($options['deferredLoading'] ?? null) === false
+            || ($options['openai_tool_search_threshold'] ?? null) === false
+            || ($options['store'] ?? true) === false
+            || (isset($options['tool_choice']) && $options['tool_choice'] !== 'auto')
+        ) {
+            return false;
+        }
+
+        // Alternate API dialects must opt in; many compatible endpoints reject hosted tool search.
+        $apiProfile = $this->getOpenAiApiProfile();
+        if ($apiProfile !== null && !$apiProfile->supportsOperation(OpenAiApiOperation::TOOL_SEARCH)) {
+            return false;
+        }
+
+        return self::modelSupportsToolSearch($this->metadata()->getId());
+    }
+
+    /**
+     * Checks whether a model ID is in the documented hosted tool search range.
+     *
+     * OpenAI documents tool search for GPT-5.4 and later Responses models. Base, `-pro`, and
+     * `-mini` GPT-5.x models from 5.4 onward qualify, as do named GPT-6+ variants. Specialized
+     * variants (for example `-nano`, `-codex`, or `-chat-latest`) stay eager until verified; an
+     * eager retry also covers models that unexpectedly reject the request.
+     *
+     * @since n.e.x.t
+     *
+     * @param string $modelId The model ID.
+     * @return bool Whether the model supports hosted tool search.
+     */
+    protected static function modelSupportsToolSearch(string $modelId): bool
+    {
+        $snapshot = '(?:-\d{4}-\d{2}-\d{2})?';
+        if (preg_match('/^gpt-5\.(\d+)(?:-(?:pro|mini))?' . $snapshot . '$/', $modelId, $matches) === 1) {
+            return (int) $matches[1] >= 4;
+        }
+        if (preg_match('/^gpt-(\d+)(?:\.\d+)?(?:-([a-z]+))?' . $snapshot . '$/', $modelId, $matches) === 1) {
+            $variant = $matches[2] ?? '';
+            return (int) $matches[1] >= 6
+                && !in_array($variant, ['nano', 'codex', 'chat', 'audio', 'realtime', 'search', 'transcribe'], true);
+        }
+        return false;
+    }
+
+    /**
+     * Checks that input is new user content or tool results for a stored response.
+     *
+     * @since n.e.x.t
+     *
+     * @param list<array<string, mixed>> $input The prepared input items.
+     * @return bool Whether discovery state can remain on the server instead of being replayed.
+     */
+    protected function supportsToolSearchInput(array $input): bool
+    {
+        $options = $this->getConfig()->getCustomOptions();
+        $previousId = $options['previous_response_id'] ?? null;
+        foreach ($input as $item) {
+            if (
+                ($item['role'] ?? null) === 'assistant'
+                || in_array($item['type'] ?? null, ['reasoning', 'function_call'], true)
+                || (($item['type'] ?? null) === 'function_call_output'
+                    && (!is_string($previousId) || $previousId === ''))
+            ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Validates hosted search output without representing it as an application function call.
+     *
+     * @since n.e.x.t
+     *
+     * @param array<string, mixed> $item The provider-native item.
+     * @return void
+     * @throws InvalidArgumentException If the item is not a completed hosted search item.
+     */
+    protected function validateToolSearchItem(array $item): void
+    {
+        $type = $item['type'] ?? null;
+        if (
+            !in_array($type, ['tool_search_call', 'tool_search_output'], true)
+            || ($item['execution'] ?? null) !== 'server'
+            || !array_key_exists('call_id', $item) || $item['call_id'] !== null
+            || ($item['status'] ?? null) !== 'completed'
+            || ($type === 'tool_search_call' && !is_array($item['arguments'] ?? null))
+            || ($type === 'tool_search_output' && !is_array($item['tools'] ?? null))
+        ) {
+            throw new InvalidArgumentException('Only completed hosted tool search items are supported.');
+        }
     }
 
     /**
@@ -666,6 +897,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
 
         $candidates = [];
         $pendingReasoningParts = [];
+        $toolSearchUsed = false;
         foreach ($responseData['output'] as $index => $outputItem) {
             if (!is_array($outputItem) || array_is_list($outputItem)) {
                 throw ResponseException::fromInvalidData(
@@ -680,6 +912,21 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
                 if ($reasoningPart !== null) {
                     $pendingReasoningParts[] = $reasoningPart;
                 }
+                continue;
+            }
+
+            if (in_array($outputItem['type'] ?? '', ['tool_search_call', 'tool_search_output'], true)) {
+                try {
+                    $this->validateToolSearchItem($outputItem);
+                } catch (InvalidArgumentException $e) {
+                    throw ResponseException::fromInvalidData(
+                        $this->providerMetadata()->getName(),
+                        "output[{$index}]",
+                        $e->getMessage()
+                    );
+                }
+                // OpenAI retains these items for previous_response_id continuation.
+                $toolSearchUsed = true;
                 continue;
             }
 
@@ -707,6 +954,19 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         // Use any other data from the response as provider-specific response metadata.
         $additionalData = $responseData;
         unset($additionalData['id'], $additionalData['output'], $additionalData['usage']);
+        if ($toolSearchUsed) {
+            if ($id === '') {
+                throw ResponseException::fromMissingData($this->providerMetadata()->getName(), 'id');
+            }
+            $additionalData['tool_search'] = ['continuation' => 'previous_response_id'];
+            if ($candidates === []) {
+                // The SDK requires a candidate, but hosted discovery is not an executable function call.
+                $candidates[] = new Candidate(
+                    new Message(MessageRoleEnum::model(), []),
+                    $this->parseStatusToFinishReason($status, false)
+                );
+            }
+        }
 
         return new GenerativeAiResult(
             $id,
