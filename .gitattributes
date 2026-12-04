@@ -13,4 +13,5 @@ plugin.php export-ignore
 /phpstan.neon.dist export-ignore
 /tests export-ignore
 
+/CHANGELOG.md export-ignore
 /README.md export-ignore
