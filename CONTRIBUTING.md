@@ -54,10 +54,12 @@ This issue is for tracking changes for the X.Y.Z release.  Target release date: 
 - [ ] New files: Check to be sure any new files/paths that are unnecessary in the production version are included in `.gitattributes`.
 - [ ] Merge release PR: Make a non-fast-forward merge from your release branch to `trunk` (or merge the pull request).
 - [ ] Push: Push your trunk branch to GitHub (e.g. `git push origin trunk`).
-- [ ] [Wait for build](https://xkcd.com/303/): Head to the [Actions](https://github.com/WordPress/ai-provider-for-openai/actions) tab in the repo and wait for it to finish if it hasn't already.  If it doesn't succeed, figure out why and start over.
+- [ ] Check actions: Head to the [Actions tab](https://github.com/WordPress/ai-provider-for-google/actions/workflows/plugin-check.yml) to see that ones running against `trunk` pass.
 - [ ] Check the build: Check out the `trunk` branch and test for functionality locally.
 - [ ] Test: Check the [tests](https://github.com/WordPress/ai-provider-for-openai/actions/workflows/phpunit.yml) are passing.  Only proceed if everything tests successfully.
 - [ ] Release: Create a [new release](https://github.com/WordPress/ai-provider-for-openai/releases/new), naming the tag and the release with the new version number, and targeting the `trunk` branch.  Paste the changelog for the release from [`CHANGELOG.md`](https://github.com/WordPress/ai-provider-for-openai/blob/trunk/CHANGELOG.md) into the body of the release and include a link to `[View all items closed in the milestone](https://github.com/WordPress/ai-provider-for-openai/milestone/#?closed=1)`.  The release should now appear under [releases](https://github.com/WordPress/ai-provider-for-openai/releases).
+- [ ] Check that the WPORG deploy action completed successfully.
+- [ ] Approve the "Protect the Shire" (aka PTS) check on WPORG, after which a 6hr delay before the release is available on WPORG.
 
 ## Post-release steps
 
