@@ -87,12 +87,12 @@ All notable changes to this project will be documented in this file.  The format
 ### Added
 - Initial release of the Composer package
 
-[Unreleased]: https://github.com/WordPress/ai-provider-for-google/compare/1.3.1...HEAD
-[1.3.1]: https://github.com/WordPress/ai-provider-for-google/compare/1.3.0...1.3.1
-[1.3.0]: https://github.com/WordPress/ai-provider-for-google/compare/1.2.0...1.3.0
-[1.2.0]: https://github.com/WordPress/ai-provider-for-google/compare/1.1.0...1.2.0
-[1.1.0]: https://github.com/WordPress/ai-provider-for-google/compare/1.0.3...1.1.0
-[1.0.3]: https://github.com/WordPress/ai-provider-for-google/compare/1.0.2...1.0.3
-[1.0.2]: https://github.com/WordPress/ai-provider-for-google/compare/1.0.1...1.0.2
-[1.0.1]: https://github.com/WordPress/ai-provider-for-google/compare/1.0.0...1.0.1
-[1.0.0]: https://github.com/WordPress/ai-provider-for-google/tree/1.0.0
+[Unreleased]: https://github.com/WordPress/ai-provider-for-openai/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/WordPress/ai-provider-for-openai/compare/1.3.0...1.3.1
+[1.3.0]: https://github.com/WordPress/ai-provider-for-openai/compare/1.2.0...1.3.0
+[1.2.0]: https://github.com/WordPress/ai-provider-for-openai/compare/1.1.0...1.2.0
+[1.1.0]: https://github.com/WordPress/ai-provider-for-openai/compare/1.0.3...1.1.0
+[1.0.3]: https://github.com/WordPress/ai-provider-for-openai/compare/1.0.2...1.0.3
+[1.0.2]: https://github.com/WordPress/ai-provider-for-openai/compare/1.0.1...1.0.2
+[1.0.1]: https://github.com/WordPress/ai-provider-for-openai/compare/1.0.0...1.0.1
+[1.0.0]: https://github.com/WordPress/ai-provider-for-openai/tree/1.0.0
