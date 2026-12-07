@@ -51,7 +51,7 @@ This issue is for tracking changes for the X.Y.Z release.  Target release date: 
 - [ ] Changelog: Add/update the changelog in `CHANGELOG.md` and in `readme.txt`.
 - [ ] Props: update `CREDITS.md` file with any new contributors, confirm maintainers are accurate.
 - [ ] Readme updates: Make any other readme changes as necessary in `README.md` and `readme.txt`.
-- [ ] New files: Check to be sure any new files/paths that are unnecessary in the production version are included in `.gitattributes`.
+- [ ] New files: Check to be sure any new files/paths that are unnecessary in the production version are included in `.gitattributes` (Composer archive) and `.distignore` (WordPress.org package).
 - [ ] Merge release PR: Make a non-fast-forward merge from your release branch to `trunk` (or merge the pull request).
 - [ ] Push: Push your trunk branch to GitHub (e.g. `git push origin trunk`).
 - [ ] Check actions: Head to the [Actions tab](https://github.com/WordPress/ai-provider-for-openai/actions?query=branch%3Atrunk) to see that ones running against `trunk` pass.
