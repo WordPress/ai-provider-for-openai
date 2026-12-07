@@ -3,7 +3,7 @@ Contributors:      wordpressdotorg
 Tags:              ai, openai, gpt, artificial-intelligence, connector
 Requires at least: 7.0
 Tested up to:      7.2
-Stable tag:        1.3.0
+Stable tag:        1.3.1
 Requires PHP:      7.4
 License:           GPL-2.0-or-later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -42,11 +42,22 @@ Available models are dynamically discovered from the OpenAI API, including GPT m
 
 Visit the [OpenAI Platform](https://platform.openai.com/) to create an account and generate an API key.
 
-= Does this plugin work without the PHP AI Client? =
+= Do I need to install the PHP AI Client separately? =
 
-No, this plugin requires the PHP AI Client plugin to be installed and activated. It provides the OpenAI-specific implementation that the PHP AI Client uses.
+No. WordPress 7.0 and later include the PHP AI Client in core. Install AI Provider for OpenAI to add OpenAI support to the built-in client.
 
 == Changelog ==
+
+= 1.3.1 - 2026-12-07 =
+
+**Changed**
+
+- Bump WordPress tested-up-to version 7.2 ([#62](https://github.com/WordPress/ai-provider-for-openai/pull/62)).
+- Bump WordPress minimum supported version to 7.0 ([#62](https://github.com/WordPress/ai-provider-for-openai/pull/62)).
+
+**Fixed**
+
+- Disabled strict mode for function tools to support schemas such as uniqueItems and preserve optional properties ([#61](https://github.com/WordPress/ai-provider-for-openai/pull/61)).
 
 = 1.3.0 - 2026-11-18 =
 
@@ -73,44 +84,9 @@ No, this plugin requires the PHP AI Client plugin to be installed and activated.
 
 * Preserve reasoning items and reasoning token usage across multi-turn Responses API calls ([#26](https://github.com/WordPress/ai-provider-for-openai/pull/26)).
 
-= 1.1.0 - 2026-08-17 =
+Older changelog entries can be found in the [CHANGELOG.md](https://github.com/WordPress/ai-provider-for-openai/blob/trunk/CHANGELOG.md) file.
 
-**Added**
+== Upgrade Notice ==
 
-* Support for OpenAI embedding models, including batch inputs, custom dimensions, token usage, and result metadata ([#34](https://github.com/WordPress/ai-provider-for-openai/pull/34)).
-* Support for fine-tuned OpenAI models by deriving capabilities from their underlying base models ([#17](https://github.com/WordPress/ai-provider-for-openai/pull/17)).
-* Support for editing and refining generated images using reference images and OpenAI’s image-editing endpoint ([#29](https://github.com/WordPress/ai-provider-for-openai/pull/29)).
-* A `TokenLimitReachedException` when OpenAI responses are incomplete because the maximum output-token limit was reached ([#10](https://github.com/WordPress/ai-provider-for-openai/pull/10)).
-
-**Changed**
-
-* Made sampling-option capabilities model-aware for reasoning models, added Responses API support for log probabilities, and reject incompatible sampling and reasoning configurations before sending a request ([#40](https://github.com/WordPress/ai-provider-for-openai/pull/40)).
-* Bumped WordPress tested-up-to version 7.1 ([#43](https://github.com/WordPress/ai-provider-for-openai/pull/43)).
-
-**Fixed**
-
-* Function-call name handling for names that do not meet OpenAI’s naming requirements, while preserving the original PHP AI Client function names returned to callers ([#31](https://github.com/WordPress/ai-provider-for-openai/pull/31)).
-
-= 1.0.3 =
-
-* Add a provider logo to the metadata if the client version > 1.3.0 ([#19](https://github.com/WordPress/ai-provider-for-openai/pull/19)).
-* Fix mapping of models that support multimodal inputs ([#22](https://github.com/WordPress/ai-provider-for-openai/pull/22)).
-
-= 1.0.2 =
-
-* Add plugin directory assets by @shaunandrews in https://github.com/WordPress/ai-provider-for-openai/pull/7
-* Update tags in readme.txt by @jeffpaul in https://github.com/WordPress/ai-provider-for-openai/pull/9
-* Fix missing input and output modality combinations. by @felixarntz in https://github.com/WordPress/ai-provider-for-openai/pull/11
-* Add provider description by @felixarntz in https://github.com/WordPress/ai-provider-for-openai/pull/12
-
-= 1.0.1 =
-
-* Initial release of the plugin
-* Support for GPT text generation models
-* Support for DALL-E image generation models
-* Function calling support
-* Web search support
-
-= 1.0.0 =
-
-* Initial release of the Composer package
+= 1.3.1 =
+This version bumps the WordPress minimum supported version from 6.9 to 7.0.

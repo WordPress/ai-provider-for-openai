@@ -4,11 +4,16 @@
 /.gitignore
 /.distignore
 /.wordpress-org
+/CHANGELOG.md
 /composer.json
 /composer.lock
+/CONTRIBUTING.md
+/CREDITS.md
+/LICENSE
 /phpcs.xml.dist
 /phpunit.xml.dist
 /phpstan.neon.dist
 /README.md
+/SECURITY.md
 /tests
 /vendor

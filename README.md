@@ -1,11 +1,20 @@
 # AI Provider for OpenAI
 
-An AI Provider for OpenAI for the [PHP AI Client](https://github.com/WordPress/php-ai-client) SDK. Works as both a Composer package and a WordPress plugin.
+![AI Provider for OpenAI](https://github.com/WordPress/ai-provider-for-openai/blob/trunk/.wordpress-org/banner-1544x500.png)
+
+![Required PHP Version](https://img.shields.io/wordpress/plugin/required-php/ai-provider-for-openai?label=Requires%20PHP) ![Required WordPress Version](https://img.shields.io/wordpress/plugin/wp-version/ai-provider-for-openai?label=Requires%20WordPress) ![WordPress Tested Up To](https://img.shields.io/wordpress/plugin/tested/ai-provider-for-openai?label=WordPress) [![GPL-2.0-or-later License](https://img.shields.io/github/license/wordpress/ai-provider-for-openai.svg?label=License)](https://github.com/WordPress/ai-provider-for-openai/blob/trunk/LICENSE)
+
+![WordPress.org Rating](https://img.shields.io/wordpress/plugin/rating/ai-provider-for-openai?label=WP.org%20Rating) ![WordPress Plugin Downloads](https://img.shields.io/wordpress/plugin/dt/ai-provider-for-openai?label=WP.org%20Downloads) ![WordPress Plugin Active Installs](https://img.shields.io/wordpress/plugin/installs/ai-provider-for-openai?label=WP.org%20Active%20Installs) [![WordPress Playground Demo](https://img.shields.io/wordpress/plugin/v/ai-provider-for-openai?logo=wordpress&logoColor=FFFFFF&label=Live%20Demo&labelColor=3858E9&color=3858E9)](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/WordPress/ai-provider-for-openai/trunk/.wordpress-org/blueprints/blueprint.json)
+
+[![CI](https://github.com/WordPress/ai-provider-for-openai/actions/workflows/ci.yml/badge.svg)](https://github.com/WordPress/ai-provider-for-openai/actions/workflows/ci.yml) [![Plugin Check](https://github.com/WordPress/ai-provider-for-openai/actions/workflows/plugin-check.yml/badge.svg)](https://github.com/WordPress/ai-provider-for-openai/actions/workflows/plugin-check.yml) [![Dependency Review](https://github.com/WordPress/ai-provider-for-openai/actions/workflows/dependency-review.yml/badge.svg)](https://github.com/WordPress/ai-provider-for-openai/actions/workflows/dependency-review.yml)
+
+> An AI Provider for OpenAI for the [PHP AI Client](https://github.com/WordPress/php-ai-client) SDK. Works as both a Composer package and a WordPress plugin.
 
 ## Requirements
 
 - PHP 7.4 or higher
 - WordPress 7.0 or higher
+- OpenAI API key
 
 ## Installation
 
@@ -86,7 +95,3 @@ Profiles must support `OpenAiApiOperation::LIST_MODELS`: provider availability a
 ### Maintainers
 
 Maintainers for this repo are [David Stone (@superdav42)](https://github.com/superdav42), [Felix Arntz (@felixarntz)](https://github.com/felixarntz), [Jason Adams (@JasonTheAdams)](https://github.com/JasonTheAdams), [Jeffrey Paul (@jeffpaul)](https://github.com/jeffpaul), and [Lauri Saarni (@saarnilauri)](https://github.com/saarnilauri); all can be reached using the [@WordPress/ai-provider-for-openai-maintainers](https://github.com/orgs/WordPress/teams/ai-provider-for-openai-maintainers) team.
-
-## License
-
-GPL-2.0-or-later
