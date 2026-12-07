@@ -18,11 +18,12 @@ All notable changes to this project will be documented in this file.  The format
 - Add Dependabot config and dependency review and Plugin Check workflows ([#63](https://github.com/WordPress/ai-provider-for-openai/pull/63)).
 - Bump `actions/checkout` from 5.0.1 to 7.0.1 ([#66](https://github.com/WordPress/ai-provider-for-openai/pull/66)).
 - Bump `actions/github-script` from 7.0.1 to 9.0.0 ([#66](https://github.com/WordPress/ai-provider-for-openai/pull/66)).
+- Bump `dealerdirect/phpcodesniffer-composer-installer` from v1.2.0 to v1.2.1 ([#64](https://github.com/WordPress/ai-provider-for-openai/pull/64)).
 - Bump `phpcsstandards/phpcsutils` from 1.2.2 to 1.2.3 ([#64](https://github.com/WordPress/ai-provider-for-openai/pull/64)).
 - Bump `phpstan/phpstan` from 2.1.38 to 2.3.7 ([#65](https://github.com/WordPress/ai-provider-for-openai/pull/65)).
 - Bump `shivammathur/setup-php` from 2.37.2 to 2.40.0 ([#66](https://github.com/WordPress/ai-provider-for-openai/pull/66)).
 - Bump `slevomat/coding-standard` from 8.27.1 to 8.32.0 ([#65](https://github.com/WordPress/ai-provider-for-openai/pull/65)).
-- Bump `squizlabs/php_codesniffer` from 4.0.1 to 4.0.2 ([#64](https://github.com/WordPress/ai-provider-for-openai/pull/64)).
+- Bump `squizlabs/php_codesniffer` from 4.0.1 to 4.0.4 ([#64](https://github.com/WordPress/ai-provider-for-openai/pull/64)).
 
 ## [1.3.0] - 2026-11-18
 ### Added
