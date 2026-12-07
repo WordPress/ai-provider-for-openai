@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.  The format
 
 ## [Unreleased] - TBD
 
-## [1.3.1] - 2026-12-04
+## [1.3.1] - 2026-12-07
 **Note: This version bumps the WordPress minimum supported version from 6.9 to 7.0.**
 
 ### Changed

@@ -48,7 +48,7 @@ No. WordPress 7.0 and later include the PHP AI Client in core. Install AI Provid
 
 == Changelog ==
 
-= 1.3.1 - 2026-12-04 =
+= 1.3.1 - 2026-12-07 =
 
 **Changed**
 
