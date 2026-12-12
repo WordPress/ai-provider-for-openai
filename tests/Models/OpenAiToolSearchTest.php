@@ -69,36 +69,42 @@ class OpenAiToolSearchTest extends TestCase
      */
     public static function policyProvider(): array
     {
+        // The automatic threshold is opt-in; most cases enable it to exercise model and option gating.
+        $auto = ['openai_tool_search_threshold' => 10];
+        $forced = ['type' => 'function', 'name' => 'tool_0'];
+
         return [
-            'zero' => ['gpt-5.4', 0, [], false],
-            'ten eager' => ['gpt-5.4', 10, [], false],
-            'eleven deferred' => ['gpt-5.4', 11, [], true],
-            'snapshot' => ['gpt-5.4-2026-03-05', 11, [], true],
-            'pro' => ['gpt-5.4-pro', 11, [], true],
-            'old' => ['gpt-5.2', 11, [], false],
-            'unknown' => ['custom-model', 11, [], false],
-            'specialized' => ['gpt-5.4-codex', 11, [], false],
-            'mini' => ['gpt-5.4-mini', 11, [], true],
-            'nano' => ['gpt-5.4-nano', 11, [], false],
-            'later minor' => ['gpt-5.5', 11, [], true],
-            'later snapshot' => ['gpt-5.5-pro-2026-06-01', 11, [], true],
-            'chat alias' => ['gpt-5.5-chat-latest', 11, [], false],
-            'gpt-6 variant' => ['gpt-6-astra', 11, [], true],
-            'gpt-6 point release' => ['gpt-6.1-sol', 11, [], true],
-            'gpt-6 codex' => ['gpt-6-codex', 11, [], false],
-            'older family' => ['gpt-4.1', 11, [], false],
-            'request opt out' => ['gpt-5.4', 11, ['deferredLoading' => false], false],
+            'default off' => ['gpt-5.4', 11, [], false],
+            'default off large' => ['gpt-5.4', 50, [], false],
+            'zero' => ['gpt-5.4', 0, $auto, false],
+            'ten eager' => ['gpt-5.4', 10, $auto, false],
+            'eleven deferred' => ['gpt-5.4', 11, $auto, true],
+            'snapshot' => ['gpt-5.4-2026-03-05', 11, $auto, true],
+            'pro' => ['gpt-5.4-pro', 11, $auto, true],
+            'old' => ['gpt-5.2', 11, $auto, false],
+            'unknown' => ['custom-model', 11, $auto, false],
+            'specialized' => ['gpt-5.4-codex', 11, $auto, false],
+            'mini' => ['gpt-5.4-mini', 11, $auto, true],
+            'nano' => ['gpt-5.4-nano', 11, $auto, false],
+            'later minor' => ['gpt-5.5', 11, $auto, true],
+            'later snapshot' => ['gpt-5.5-pro-2026-06-01', 11, $auto, true],
+            'chat alias' => ['gpt-5.5-chat-latest', 11, $auto, false],
+            'gpt-6 variant' => ['gpt-6-astra', 11, $auto, true],
+            'gpt-6 point release' => ['gpt-6.1-sol', 11, $auto, true],
+            'gpt-6 codex' => ['gpt-6-codex', 11, $auto, false],
+            'older family' => ['gpt-4.1', 11, $auto, false],
+            'request opt out' => ['gpt-5.4', 11, $auto + ['deferredLoading' => false], false],
             'request opt in' => ['gpt-5.4', 1, ['deferredLoading' => true], true],
             'empty request opt in' => ['gpt-5.4', 0, ['deferredLoading' => true], false],
             'threshold opt out' => ['gpt-5.4', 11, ['openai_tool_search_threshold' => false], false],
             'raised threshold' => ['gpt-5.4', 11, ['openai_tool_search_threshold' => 20], false],
             'lowered threshold' => ['gpt-5.4', 1, ['openai_tool_search_threshold' => 0], true],
             'zero with zero threshold' => ['gpt-5.4', 0, ['openai_tool_search_threshold' => 0], false],
-            'auto choice' => ['gpt-5.4', 11, ['tool_choice' => 'auto'], true],
-            'none choice' => ['gpt-5.4', 11, ['tool_choice' => 'none'], false],
-            'required choice' => ['gpt-5.4', 11, ['tool_choice' => 'required'], false],
-            'forced choice' => ['gpt-5.4', 11, ['tool_choice' => ['type' => 'function', 'name' => 'tool_0']], false],
-            'stateless storage' => ['gpt-5.4', 11, ['store' => false], false],
+            'auto choice' => ['gpt-5.4', 11, $auto + ['tool_choice' => 'auto'], true],
+            'none choice' => ['gpt-5.4', 11, $auto + ['tool_choice' => 'none'], false],
+            'required choice' => ['gpt-5.4', 11, $auto + ['tool_choice' => 'required'], false],
+            'forced choice' => ['gpt-5.4', 11, $auto + ['tool_choice' => $forced], false],
+            'stateless storage' => ['gpt-5.4', 11, $auto + ['store' => false], false],
             'storage opt out beats opt in' => ['gpt-5.4', 1, ['store' => false, 'deferredLoading' => true], false],
         ];
     }
@@ -190,7 +196,7 @@ class OpenAiToolSearchTest extends TestCase
      */
     public function testWebSearchIsIndependent(): void
     {
-        $model = $this->model('gpt-5.4', 10);
+        $model = $this->model('gpt-5.4', 10, ['openai_tool_search_threshold' => 10]);
         $model->getConfig()->setWebSearch(new WebSearch());
         $params = $this->invoke($model, 'prepareGenerateTextParams', [$this->prompt()]);
         $this->assertCount(11, $params['tools']);
@@ -233,7 +239,7 @@ class OpenAiToolSearchTest extends TestCase
      */
     public function testStatelessInputKeepsFunctionsEager(): void
     {
-        $model = $this->model('gpt-5.4', 11);
+        $model = $this->model('gpt-5.4', 11, ['deferredLoading' => true]);
         $messages = [
             new Message(MessageRoleEnum::model(), [new MessagePart('Previous answer')]),
             new Message(MessageRoleEnum::user(), [new MessagePart(new FunctionResponse('call_1', null, ['ok']))]),
@@ -292,7 +298,7 @@ class OpenAiToolSearchTest extends TestCase
             if ($optIn) {
                 $operations[] = OpenAiApiOperation::TOOL_SEARCH;
             }
-            $model = $this->model('gpt-5.4', 11);
+            $model = $this->model('gpt-5.4', 11, ['deferredLoading' => true]);
             $model->setRequestAuthentication($this->profileAuthentication($operations));
             $params = $this->invoke($model, 'prepareGenerateTextParams', [$this->prompt()]);
             $this->assertSame($optIn, in_array('tool_search', array_column($params['tools'], 'type'), true));
@@ -310,7 +316,7 @@ class OpenAiToolSearchTest extends TestCase
             'type' => 'invalid_request_error', 'param' => 'tools', 'code' => null,
         ]]));
         $transporter = $this->transporter([$rejection, $this->textResponse()]);
-        $model = $this->model('gpt-5.4', 11);
+        $model = $this->model('gpt-5.4', 11, ['deferredLoading' => true]);
         $model->setRequestAuthentication(new ApiKeyRequestAuthentication('test-key'));
         $model->setHttpTransporter($transporter);
 
@@ -330,14 +336,14 @@ class OpenAiToolSearchTest extends TestCase
      * Tests unrelated errors, and errors for eager requests, are not retried.
      *
      * @dataProvider noRetryProvider
-     * @param int $count The number of functions.
+     * @param array<string, mixed> $options Request options.
      * @param string $message The API error message.
      */
-    public function testOtherErrorsAreNotRetried(int $count, string $message): void
+    public function testOtherErrorsAreNotRetried(array $options, string $message): void
     {
         $error = new Response(400, [], (string) json_encode(['error' => ['message' => $message]]));
         $transporter = $this->transporter([$error, $this->textResponse()]);
-        $model = $this->model('gpt-5.4', $count);
+        $model = $this->model('gpt-5.4', 11, $options);
         $model->setRequestAuthentication(new ApiKeyRequestAuthentication('test-key'));
         $model->setHttpTransporter($transporter);
 
@@ -352,14 +358,56 @@ class OpenAiToolSearchTest extends TestCase
     /**
      * Provides errors that must not trigger an eager retry.
      *
-     * @return array<string, array{int, string}> Test cases.
+     * @return array<string, array{array<string, mixed>, string}> Test cases.
      */
     public static function noRetryProvider(): array
     {
         return [
-            'unrelated error' => [11, 'Invalid value for temperature.'],
-            'eager request' => [1, "The 'tool_search' tool is not supported with this model."],
+            'unrelated error' => [['deferredLoading' => true], 'Invalid value for temperature.'],
+            'eager request' => [[], "The 'tool_search' tool is not supported with this model."],
         ];
+    }
+
+    /**
+     * Tests reasoning before a hosted search is not replayed with the later function call.
+     */
+    public function testReasoningBeforeSearchIsNotAttachedToFunctionCall(): void
+    {
+        $model = $this->model('gpt-5.4', 1, ['deferredLoading' => true]);
+        $params = $this->invoke($model, 'prepareGenerateTextParams', [$this->prompt()]);
+        $output = array_merge(
+            [['type' => 'reasoning', 'id' => 'rs_before', 'summary' => []]],
+            $this->searchItems(),
+            [
+                ['type' => 'reasoning', 'id' => 'rs_after', 'summary' => []],
+                ['type' => 'function_call', 'call_id' => 'call_1', 'name' => $params['tools'][0]['name'],
+                    'arguments' => '{"query":"posts"}'],
+            ]
+        );
+        $response = new Response(200, [], (string) json_encode(['id' => 'resp_1', 'output' => $output]));
+        $result = $this->invoke($model, 'parseResponseToGenerativeAiResult', [$response]);
+
+        $reasoningIds = [];
+        foreach ($result->toMessage()->getParts() as $part) {
+            if ($part->getChannel()->isThought()) {
+                $reasoningIds[] = json_decode((string) $part->getThoughtSignature(), true)['id'];
+            }
+        }
+        $this->assertSame(['rs_after'], $reasoningIds);
+    }
+
+    /**
+     * Tests hosted search items with a non-completed status are skipped, not rejected.
+     */
+    public function testIncompleteHostedSearchItemIsSkipped(): void
+    {
+        $items = $this->searchItems();
+        $items[0]['status'] = 'incomplete';
+        $items[] = ['type' => 'message', 'role' => 'assistant', 'status' => 'completed',
+            'content' => [['type' => 'output_text', 'text' => 'Done']]];
+        $response = new Response(200, [], (string) json_encode(['id' => 'resp_1', 'output' => $items]));
+        $result = $this->invoke($this->model(), 'parseResponseToGenerativeAiResult', [$response]);
+        $this->assertSame('Done', $result->toText());
     }
 
     /**

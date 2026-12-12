@@ -63,19 +63,46 @@ echo $result->toText();
 
 Available models are dynamically discovered from the OpenAI API. This includes GPT models for text generation, DALL-E and GPT Image models for image generation, and TTS models for text-to-speech. See the [OpenAI documentation](https://platform.openai.com/docs/models) for the full list of available models.
 
-## Automatic hosted tool search (experimental)
+## Hosted tool search (experimental, opt-in)
 
-When more than **10 application functions** are declared, this provider enables
-OpenAI-hosted tool search on eligible requests and defers their parameter schemas.
+This provider can enable OpenAI-hosted tool search on eligible requests, deferring the
+parameter schemas of selected functions until the model searches for them. It is
+**off by default**: opt in per request, per function, or with a function-count threshold.
 No new prompt-builder method is needed:
 
 ```php
 // $functions is an ordinary list of SDK FunctionDeclaration objects.
+$config = new \WordPress\AiClient\Providers\Models\DTO\ModelConfig();
+$config->setCustomOptions(['deferredLoading' => true]);
+
 $result = AiClient::prompt('Find the relevant content')
     ->usingModel(OpenAiProvider::model('gpt-5.4'))
+    ->usingModelConfig($config)
     ->usingFunctionDeclarations(...$functions)
     ->generateTextResult();
 ```
+
+### When to opt in
+
+Search pays off for **large function schemas continued with `previous_response_id`**.
+Function count alone does not predict a saving. A live gpt-5.5 run (one weather prompt
+per row, input tokens) during review showed:
+
+| Catalog | Flow | Turn 1 | Turn 2 (cached) | Total |
+|---|---|---|---|---|
+| 12 small functions | eager | 378 | 433 (0) | 811 |
+| 12 small functions | search, stateless | 973 | 444 (0) | 1,417 |
+| 30 larger functions | eager | 7,735 | 7,790 (5,632) | 15,525 |
+| 30 larger functions | search, stateless | 1,899 | 7,802 (0) | 9,701 |
+| 30 larger functions | search, `previous_response_id` | 1,898 | 1,967 (0) | 3,865 |
+
+- Small catalogs cost more with search, and the search adds a reasoning step
+  (70 output tokens against 26 eager in that run).
+- In stateless flows, follow-up turns go eager and miss the prompt cache, so most of
+  a large catalog's first-turn saving disappears over two turns.
+- With `previous_response_id`, the large catalog used about 75% fewer input tokens.
+
+These are single runs, not a benchmark; measure your own workload before opting in broadly.
 
 Eligible models follow OpenAI's documented "GPT-5.4 and later" range: `gpt-5.4` and
 later GPT-5.x base, `-pro`, and `-mini` models (for example `gpt-5.5`), named GPT-6+
@@ -111,8 +138,8 @@ Use existing model configuration for the request-wide default:
 ```php
 $config = new \WordPress\AiClient\Providers\Models\DTO\ModelConfig();
 $config->setCustomOptions(['deferredLoading' => true]);
-// $config->setCustomOptions(['deferredLoading' => false]); // Disable the optimization.
-// $config->setCustomOption('openai_tool_search_threshold', 20); // Tune automatic activation.
+// $config->setCustomOptions(['deferredLoading' => false]); // Disable, including annotations.
+// $config->setCustomOption('openai_tool_search_threshold', 20); // Defer when more than 20 functions.
 
 $result = AiClient::prompt('Find the relevant content')
     ->usingModel(OpenAiProvider::model('gpt-5.4'))
@@ -123,12 +150,13 @@ $result = AiClient::prompt('Find the relevant content')
 
 Precedence on an eligible model/request:
 
-1. Request `deferredLoading: false` or threshold `false` disables all deferral,
-   including per-function opt-ins.
+1. Request `deferredLoading: false` or an explicit threshold `false` disables all
+   deferral, including per-function opt-ins.
 2. Per-function `deferredLoading: false` keeps that function eager;
-   `true` makes it searchable even below the threshold.
+   `true` makes it searchable regardless of the threshold.
 3. Unannotated functions use request `deferredLoading: true`, if set; otherwise
-   they are deferred only when the function count exceeds the threshold (default 10).
+   they are deferred only when `openai_tool_search_threshold` is set and the
+   function count exceeds it. With no threshold set (the default), they stay eager.
 
 The threshold accepts a non-negative integer or `false`. `0` defers any non-empty
 inventory unless an individual function opts out. Search is added only if at least
@@ -137,7 +165,7 @@ are ignored, not copied into OpenAI tools or parameter schemas. Both policy opti
 are consumed locally and never sent to OpenAI.
 
 Per-function annotations require `FunctionDeclaration::getAnnotations()`, added in
-php-ai-client 1.5.0. Automatic and request-level policy also work on older SDKs
+php-ai-client 1.5.0. Threshold and request-level policy also work on older SDKs
 (1.3.1+) without that accessor. No new core message types or model options are required.
 
 ### Conversation history and execution
@@ -192,9 +220,10 @@ especially when replaying history containing previously loaded tools.
   similarly uses provider-defined search and deferred-loading options.
 
 Research checked 2026-09-09; model range rechecked 2026-12-02 (OpenAI lists
-`tool_search` for `gpt-5.4-mini` but not `gpt-5.4-nano`). The `>10` threshold is a tunable experiment, not an OpenAI
-requirement or a measured performance guarantee. Compare eager vs automatic behavior
-on the same tasks at 10, 11, 20, and 50 functions, including small and large schemas.
+`tool_search` for `gpt-5.4-mini` but not `gpt-5.4-nano`). The optional threshold is
+a tunable policy, not an OpenAI requirement or a measured performance guarantee. Compare
+eager vs deferred behavior on the same tasks at 10, 11, 20, and 50 functions, including
+small and large schemas.
 Measure task success, wrong/missed tool selections, total input/output tokens, cache
 hits, and end-to-end latency across multiple turns. Hosted search can add latency and
 extra model work; keep an opt-out and collect evidence before generalizing the policy.

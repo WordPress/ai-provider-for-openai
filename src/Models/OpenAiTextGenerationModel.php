@@ -725,7 +725,9 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
      * Checks whether hosted search should optimize this request's function declarations.
      *
      * Uses a conservative model allowlist rather than assuming every newer or specialized
-     * model supports tool search. The threshold is an experimental provider policy.
+     * model supports tool search. Search is opt-in: function count alone does not predict a
+     * saving (small catalogs cost more, and stateless follow-up turns go eager and miss the
+     * cache), so the automatic threshold applies only when `openai_tool_search_threshold` is set.
      *
      * @since n.e.x.t
      *
@@ -736,7 +738,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
     {
         $options = $this->getConfig()->getCustomOptions();
         $threshold = array_key_exists('openai_tool_search_threshold', $options)
-            ? $options['openai_tool_search_threshold'] : 10;
+            ? $options['openai_tool_search_threshold'] : false;
         if ($threshold !== false && (!is_int($threshold) || $threshold < 0)) {
             throw new InvalidArgumentException('openai_tool_search_threshold must be a non-negative integer or false.');
         }
@@ -831,11 +833,14 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
     /**
      * Validates hosted search output without representing it as an application function call.
      *
+     * The item's own status is not checked: a non-completed search item is skipped, and the
+     * response's overall status decides the outcome (for example, the token-limit check).
+     *
      * @since n.e.x.t
      *
      * @param array<string, mixed> $item The provider-native item.
      * @return void
-     * @throws InvalidArgumentException If the item is not a completed hosted search item.
+     * @throws InvalidArgumentException If the item is not a hosted search item.
      */
     protected function validateToolSearchItem(array $item): void
     {
@@ -844,11 +849,10 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
             !in_array($type, ['tool_search_call', 'tool_search_output'], true)
             || ($item['execution'] ?? null) !== 'server'
             || !array_key_exists('call_id', $item) || $item['call_id'] !== null
-            || ($item['status'] ?? null) !== 'completed'
             || ($type === 'tool_search_call' && !is_array($item['arguments'] ?? null))
             || ($type === 'tool_search_output' && !is_array($item['tools'] ?? null))
         ) {
-            throw new InvalidArgumentException('Only completed hosted tool search items are supported.');
+            throw new InvalidArgumentException('Only hosted tool search items are supported.');
         }
     }
 
@@ -925,8 +929,10 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
                         $e->getMessage()
                     );
                 }
-                // OpenAI retains these items for previous_response_id continuation.
+                // OpenAI retains these items for previous_response_id continuation. Reasoning before
+                // the search belongs to it, so it must not be replayed as if it preceded a function call.
                 $toolSearchUsed = true;
+                $pendingReasoningParts = [];
                 continue;
             }
 
