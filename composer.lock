@@ -2856,16 +2856,16 @@
         },
         {
             "name": "wordpress/php-ai-client",
-            "version": "1.4.0",
+            "version": "1.5.1",
             "source": {
                 "type": "git",
-                "url": "https://github.com/WordPress/php-ai-client",
-                "reference": "a31b0ec6d4676d4a464055fef72173e2d8995214"
+                "url": "https://github.com/WordPress/php-ai-client.git",
+                "reference": "f812546113ef3c9e887011eb95101df5ee135b6e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/WordPress/php-ai-client/zipball/a31b0ec6d4676d4a464055fef72173e2d8995214",
-                "reference": "a31b0ec6d4676d4a464055fef72173e2d8995214",
+                "url": "https://api.github.com/repos/WordPress/php-ai-client/zipball/f812546113ef3c9e887011eb95101df5ee135b6e",
+                "reference": "f812546113ef3c9e887011eb95101df5ee135b6e",
                 "shasum": ""
             },
             "require": {
@@ -2891,14 +2891,14 @@
                 "slevomat/coding-standard": "^8.20",
                 "squizlabs/php_codesniffer": "^3.7 || ^4.0",
                 "symfony/dotenv": "^5.4",
-                "wordpress/anthropic-ai-provider": "^1.0",
-                "wordpress/google-ai-provider": "^1.0",
-                "wordpress/openai-ai-provider": "^1.0"
+                "wordpress/ai-provider-for-anthropic": "^1.0",
+                "wordpress/ai-provider-for-google": "^1.0",
+                "wordpress/ai-provider-for-openai": "^1.0"
             },
             "suggest": {
-                "wordpress/anthropic-ai-provider": "For Anthropic Claude model support",
-                "wordpress/google-ai-provider": "For Google Gemini model support",
-                "wordpress/openai-ai-provider": "For OpenAI GPT model support"
+                "wordpress/ai-provider-for-anthropic": "For Anthropic Claude model support",
+                "wordpress/ai-provider-for-google": "For Google Gemini model support",
+                "wordpress/ai-provider-for-openai": "For OpenAI GPT model support"
             },
             "type": "library",
             "autoload": {
@@ -2930,7 +2930,7 @@
                 "issues": "https://github.com/WordPress/php-ai-client/issues",
                 "source": "https://github.com/WordPress/php-ai-client"
             },
-            "time": "2026-07-15T01:43:23+00:00"
+            "time": "2026-10-28T20:34:49+00:00"
         }
     ],
     "aliases": [],
