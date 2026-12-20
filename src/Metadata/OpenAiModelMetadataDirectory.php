@@ -62,7 +62,8 @@ class OpenAiModelMetadataDirectory extends AbstractOpenAiCompatibleModelMetadata
      *
      * @var string
      */
-    private const GPT6_MODEL_ID_PATTERN = '/^gpt-(?:6-(?:astra|luna|sol)|6\.1-sol)$/';
+    private const GPT6_MODEL_ID_PATTERN =
+        '/^gpt-(?:6-(?:astra|luna|sol)|6\.1-(?:sol|terra)|6\.2-(?:astra|sol)|6\.3-astra)$/';
 
     /**
      * Regular expression matching the IDs of reasoning models that use reasoning effort `none` by default.

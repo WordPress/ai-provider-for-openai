@@ -105,6 +105,10 @@ class OpenAiModelMetadataDirectoryTest extends TestCase
             'gpt-6-luna (default reasoning effort is medium)' => ['gpt-6-luna', false],
             'gpt-6-sol (default reasoning effort is medium)' => ['gpt-6-sol', false],
             'gpt-6.1-sol (default reasoning effort is medium)' => ['gpt-6.1-sol', false],
+            'gpt-6.1-terra (default reasoning effort is not none)' => ['gpt-6.1-terra', false],
+            'gpt-6.2-astra (default reasoning effort is not none)' => ['gpt-6.2-astra', false],
+            'gpt-6.2-sol (default reasoning effort is not none)' => ['gpt-6.2-sol', false],
+            'gpt-6.3-astra (default reasoning effort is not none)' => ['gpt-6.3-astra', false],
             'codex-mini-latest (reasoning always enabled)' => ['codex-mini-latest', false],
             'o3 (reasoning always enabled)' => ['o3', false],
             'o4-mini (reasoning always enabled)' => ['o4-mini', false],
@@ -156,6 +160,10 @@ class OpenAiModelMetadataDirectoryTest extends TestCase
             'gpt-6-luna' => ['gpt-6-luna'],
             'gpt-6-sol' => ['gpt-6-sol'],
             'gpt-6.1-sol' => ['gpt-6.1-sol'],
+            'gpt-6.1-terra' => ['gpt-6.1-terra'],
+            'gpt-6.2-astra' => ['gpt-6.2-astra'],
+            'gpt-6.2-sol' => ['gpt-6.2-sol'],
+            'gpt-6.3-astra' => ['gpt-6.3-astra'],
         ];
     }
 
