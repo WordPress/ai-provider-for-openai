@@ -886,9 +886,13 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
                     $maxTokens
                 );
             }
+            if ($reason === 'content_filter') {
+                $status = 'content_filter';
+            }
         }
 
-        if (!isset($responseData['output']) || !$responseData['output']) {
+        // The content filter can stop a response before there is any output.
+        if (!isset($responseData['output']) || (!$responseData['output'] && $status !== 'content_filter')) {
             throw ResponseException::fromMissingData($this->providerMetadata()->getName(), 'output');
         }
         if (!is_array($responseData['output']) || !array_is_list($responseData['output'])) {
@@ -901,6 +905,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
 
         $candidates = [];
         $pendingReasoningParts = [];
+        $refusals = [];
         $toolSearchUsed = false;
         foreach ($responseData['output'] as $index => $outputItem) {
             if (!is_array($outputItem) || array_is_list($outputItem)) {
@@ -939,13 +944,21 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
             $candidate = $this->parseOutputItemToCandidate(
                 $outputItem,
                 $index,
-                $responseData['status'] ?? 'completed',
+                $status,
                 $pendingReasoningParts
             );
             if ($candidate !== null) {
                 $candidates[] = $candidate;
             }
+            $refusals = array_merge($refusals, $this->getRefusals($outputItem));
             $pendingReasoningParts = [];
+        }
+
+        if ($candidates === [] && $status === 'content_filter') {
+            $candidates[] = new Candidate(
+                new Message(MessageRoleEnum::model(), []),
+                $this->parseStatusToFinishReason($status, false)
+            );
         }
 
         $id = isset($responseData['id']) && is_string($responseData['id']) ? $responseData['id'] : '';
@@ -960,6 +973,10 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         // Use any other data from the response as provider-specific response metadata.
         $additionalData = $responseData;
         unset($additionalData['id'], $additionalData['output'], $additionalData['usage']);
+        if ($refusals !== []) {
+            // Not a text part, so that a refusal is not mistaken for the generated text.
+            $additionalData['refusal'] = implode("\n", $refusals);
+        }
         if ($toolSearchUsed) {
             if ($id === '') {
                 throw ResponseException::fromMissingData($this->providerMetadata()->getName(), 'id');
@@ -1130,9 +1147,34 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
         }
 
         $message = new Message($role, $parts);
-        $finishReason = $this->parseStatusToFinishReason($responseStatus, $hasFunctionCalls);
+        $finishReason = $this->getRefusals($outputItem) !== []
+            ? FinishReasonEnum::contentFilter()
+            : $this->parseStatusToFinishReason($responseStatus, $hasFunctionCalls);
 
         return new Candidate($message, $finishReason);
+    }
+
+    /**
+     * Returns the explanations the model gave for declining the request.
+     *
+     * @since n.e.x.t
+     *
+     * @param array<string, mixed> $outputItem The output item data.
+     * @return list<string> The refusal texts, empty if the model did not decline.
+     */
+    protected function getRefusals(array $outputItem): array
+    {
+        if (($outputItem['type'] ?? '') !== 'message' || !is_array($outputItem['content'] ?? null)) {
+            return [];
+        }
+
+        $refusals = [];
+        foreach ($outputItem['content'] as $contentItem) {
+            if (is_array($contentItem) && ($contentItem['type'] ?? '') === 'refusal') {
+                $refusals[] = is_string($contentItem['refusal'] ?? null) ? $contentItem['refusal'] : '';
+            }
+        }
+        return $refusals;
     }
 
     /**
@@ -1302,7 +1344,7 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
      *
      * @since 1.0.0
      *
-     * @param string $status The response status.
+     * @param string $status The response status, or 'content_filter' if the content filter stopped the response.
      * @param bool $hasFunctionCalls Whether the response contains function calls.
      * @return FinishReasonEnum The finish reason.
      */
@@ -1313,6 +1355,8 @@ class OpenAiTextGenerationModel extends AbstractApiBasedModel implements TextGen
                 return $hasFunctionCalls ? FinishReasonEnum::toolCalls() : FinishReasonEnum::stop();
             case 'incomplete':
                 return FinishReasonEnum::length();
+            case 'content_filter':
+                return FinishReasonEnum::contentFilter();
             case 'failed':
             case 'cancelled':
                 return FinishReasonEnum::error();

@@ -14,6 +14,7 @@ use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
 use WordPress\AiClient\Providers\DTO\ProviderMetadata;
 use WordPress\AiClient\Providers\Enums\ProviderTypeEnum;
 use WordPress\AiClient\Providers\Http\DTO\Response;
+use WordPress\AiClient\Providers\Http\Exception\ResponseException;
 use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
 use WordPress\AiClient\Providers\Models\DTO\ModelMetadata;
 use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
@@ -381,21 +382,126 @@ class OpenAiTextGenerationModelTest extends TestCase
     }
 
     /**
-     * Parses a Responses API output list into a generative AI result.
+     * Tests that a refusal is reported by the finish reason, and its text is kept out of the message.
+     */
+    public function testRefusalIsReported(): void
+    {
+        $result = $this->parseResponse([
+            [
+                'type' => 'message',
+                'role' => 'assistant',
+                'content' => [
+                    ['type' => 'refusal', 'refusal' => 'I cannot assist with that request.'],
+                ],
+            ],
+        ]);
+
+        $candidate = $result->getCandidates()[0];
+
+        $this->assertTrue($candidate->getFinishReason()->isContentFilter());
+        $this->assertSame([], $candidate->getMessage()->getParts());
+        $this->assertSame('I cannot assist with that request.', $result->getAdditionalData()['refusal']);
+    }
+
+    /**
+     * Tests that a normal answer has no refusal data.
+     */
+    public function testAnswerIsNotReportedAsRefusal(): void
+    {
+        $result = $this->parseResponse([$this->textOutput('Final answer.')]);
+
+        $this->assertTrue($result->getCandidates()[0]->getFinishReason()->isStop());
+        $this->assertArrayNotHasKey('refusal', $result->getAdditionalData());
+    }
+
+    /**
+     * Tests that the text generated before the content filter stopped the response is kept.
+     */
+    public function testContentFilterIsReportedWithPartialText(): void
+    {
+        $result = $this->parseResponse(
+            [$this->textOutput('Partial')],
+            ['status' => 'incomplete', 'incomplete_details' => ['reason' => 'content_filter']]
+        );
+
+        $this->assertTrue($result->getCandidates()[0]->getFinishReason()->isContentFilter());
+        $this->assertSame('Partial', $result->toText());
+    }
+
+    /**
+     * Tests that a response stopped by the content filter before any message is not reported as invalid.
+     *
+     * @dataProvider provideOutputWithoutMessage
      *
      * @param list<array<string, mixed>> $output The response output items.
      */
-    private function parseResponse(array $output): \WordPress\AiClient\Results\DTO\GenerativeAiResult
+    public function testContentFilterWithoutMessageIsReported(array $output): void
+    {
+        $result = $this->parseResponse(
+            $output,
+            ['status' => 'incomplete', 'incomplete_details' => ['reason' => 'content_filter']]
+        );
+
+        $this->assertCount(1, $result->getCandidates());
+        $this->assertTrue($result->getCandidates()[0]->getFinishReason()->isContentFilter());
+        $this->assertSame([], $result->getCandidates()[0]->getMessage()->getParts());
+    }
+
+    /**
+     * Data provider for testContentFilterWithoutMessageIsReported().
+     *
+     * @return array<string, array{0: list<array<string, mixed>>}>
+     */
+    public function provideOutputWithoutMessage(): array
+    {
+        return [
+            'no output' => [[]],
+            'only reasoning' => [[['type' => 'reasoning', 'id' => 'rs_123', 'summary' => []]]],
+        ];
+    }
+
+    /**
+     * Tests that a completed response without output is still reported as invalid.
+     */
+    public function testCompletedResponseWithoutOutputIsRejected(): void
+    {
+        $this->expectException(ResponseException::class);
+
+        $this->parseResponse([]);
+    }
+
+    /**
+     * Creates a message output item with the given text.
+     *
+     * @param string $text The text.
+     * @return array<string, mixed> The output item.
+     */
+    private function textOutput(string $text): array
+    {
+        return [
+            'type' => 'message',
+            'role' => 'assistant',
+            'content' => [['type' => 'output_text', 'text' => $text]],
+        ];
+    }
+
+    /**
+     * Parses a Responses API output list into a generative AI result.
+     *
+     * @param list<array<string, mixed>> $output The response output items.
+     * @param array<string, mixed> $data Other response data, such as the status.
+     */
+    private function parseResponse(array $output, array $data = []): \WordPress\AiClient\Results\DTO\GenerativeAiResult
     {
         $model = $this->createTextGenerationModel();
         $method = new ReflectionMethod($model, 'parseResponseToGenerativeAiResult');
         $method->setAccessible(true);
 
-        $response = new Response(200, [], (string) json_encode([
+        $response = new Response(200, [], (string) json_encode(array_merge([
             'id' => 'resp_123',
             'status' => 'completed',
             'output' => $output,
-        ]));
+        ], $data)));
 
         return $method->invoke($model, $response);
     }
