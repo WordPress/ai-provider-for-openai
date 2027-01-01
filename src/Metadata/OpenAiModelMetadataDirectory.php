@@ -18,6 +18,7 @@ use WordPress\AiClient\Providers\Models\EmbeddingGeneration\Contracts\EmbeddingG
 use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 use WordPress\AiClient\Providers\Models\Enums\OptionEnum;
 use WordPress\AiClient\Providers\OpenAiCompatibleImplementation\AbstractOpenAiCompatibleModelMetadataDirectory;
+use WordPress\OpenAiAiProvider\Models\RealtimeSpeech;
 use WordPress\OpenAiAiProvider\Provider\OpenAiApiOperation;
 use WordPress\OpenAiAiProvider\Provider\OpenAiProvider;
 use WordPress\OpenAiAiProvider\Traits\OpenAiApiProfileContextTrait;
@@ -377,6 +378,7 @@ class OpenAiModelMetadataDirectory extends AbstractOpenAiCompatibleModelMetadata
             new SupportedOption(OptionEnum::customOptions()),
         ];
 
+        $realtime = $this->getOpenAiApiProfile() === null && RealtimeSpeech::available();
         $modelsData = array_map(
             static function (string $modelId): array {
                 return ['id' => $modelId];
@@ -402,6 +404,7 @@ class OpenAiModelMetadataDirectory extends AbstractOpenAiCompatibleModelMetadata
                     $dalle2Options,
                     $dalle3Options,
                     $ttsCapabilities,
+                    $realtime,
                     $ttsOptions
                 ): ModelMetadata {
                     $modelId = $modelData['id'];
@@ -432,6 +435,15 @@ class OpenAiModelMetadataDirectory extends AbstractOpenAiCompatibleModelMetadata
                     } elseif (str_starts_with($modelId, 'dall-e-')) {
                         $modelCaps = $imageCapabilities;
                         $modelOptions = $dalle3Options;
+                    } elseif ($realtime && $originalModelId === RealtimeSpeech::MODEL) {
+                        $modelCaps = $ttsCapabilities;
+                        $modelOptions = [
+                            new SupportedOption(OptionEnum::inputModalities(), [[ModalityEnum::text()]]),
+                            new SupportedOption(OptionEnum::outputModalities(), [[ModalityEnum::audio()]]),
+                            new SupportedOption(OptionEnum::outputMimeType(), ['audio/wav']),
+                            new SupportedOption(OptionEnum::outputFileType(), [FileTypeEnum::inline()]),
+                            new SupportedOption(OptionEnum::outputSpeechVoice()),
+                        ];
                     } elseif (
                         str_starts_with($modelId, 'tts-') ||
                         str_contains($modelId, '-tts')
@@ -498,7 +510,7 @@ class OpenAiModelMetadataDirectory extends AbstractOpenAiCompatibleModelMetadata
     /**
      * Separates alternate API profile model catalogs in the SDK cache.
      *
-     * The standard API profile retains its existing cache key. Alternate
+     * Refresh the standard model catalog when Realtime is available. Alternate
      * profile identities are hashed so account identifiers and other profile
      * details never appear in persistent cache keys.
      *
@@ -513,7 +525,7 @@ class OpenAiModelMetadataDirectory extends AbstractOpenAiCompatibleModelMetadata
         $apiProfile = $this->getOpenAiApiProfile();
 
         if ($apiProfile === null) {
-            return $baseCacheKey;
+            return RealtimeSpeech::available() ? $baseCacheKey . '_realtime_v1' : $baseCacheKey;
         }
 
         $profileCacheKey = $apiProfile->getCacheKey();

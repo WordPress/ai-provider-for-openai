@@ -21,7 +21,8 @@
         "source": "https://github.com/WordPress/ai-provider-for-openai"
     },
     "require": {
-        "php": ">=7.4"
+        "php": ">=7.4",
+        "ratchet/pawl": "^0.4.3"
     },
     "require-dev": {
         "dealerdirect/phpcodesniffer-composer-installer": "^1.0",

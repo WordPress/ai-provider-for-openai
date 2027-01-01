@@ -35,6 +35,11 @@ if (!defined('AI_PROVIDER_FOR_OPENAI_PLUGIN_DIR')) {
     );
 }
 
+// The WordPress.org artifact ships a production-only Composer autoloader.
+if (is_file(__DIR__ . '/runtime/autoload.php')) {
+    require_once __DIR__ . '/runtime/autoload.php';
+}
+
 require_once __DIR__ . '/src/autoload.php';
 
 /**

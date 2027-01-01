@@ -68,6 +68,29 @@ class OpenAiTextToSpeechConversionModel extends AbstractApiBasedModel implements
      */
     public function convertTextToSpeechResult(array $prompt): GenerativeAiResult
     {
+        if ($this->metadata()->getId() === RealtimeSpeech::MODEL) {
+            if ($this->getOpenAiApiProfile() !== null) {
+                throw new RuntimeException('Realtime speech is only available on the standard OpenAI endpoint.');
+            }
+            $type = $this->getConfig()->getOutputMimeType();
+            if ($type && $type !== 'audio/wav') {
+                throw new InvalidArgumentException('Realtime speech requires WAV output.');
+            }
+            $request = new Request(HttpMethodEnum::GET(), OpenAiProvider::url('realtime'));
+            $auth = $this->getRequestAuthentication()->authenticateRequest($request);
+            if ($auth->getUri() !== $request->getUri()) {
+                throw new RuntimeException('Custom endpoints cannot use the standard Realtime transport.');
+            }
+            $options = $this->getRequestOptions();
+            $wav = (new RealtimeSpeech())->generate(
+                (string) $auth->getHeaderAsString('Authorization'),
+                $this->preparePromptText($prompt),
+                $this->prepareVoice(),
+                $options === null ? null : $options->getTimeout()
+            );
+            return $this->parseResponseToGenerativeAiResult(new Response(200, [], $wav), 'audio/wav');
+        }
+
         $httpTransporter = $this->getHttpTransporter();
 
         $mimeType = $this->prepareOutputMimeType();

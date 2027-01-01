@@ -25,6 +25,14 @@ use WordPress\OpenAiAiProvider\Metadata\OpenAiModelMetadataDirectory;
  */
 class OpenAiModelMetadataDirectoryTest extends TestCase
 {
+    public function testRealtimeSpeechUsesOnlyWav(): void
+    {
+        $model = $this->parseSingleModelMetadata('gpt-realtime-2.1-mini');
+        self::assertSame([CapabilityEnum::textToSpeechConversion()], $model->getSupportedCapabilities());
+        self::assertSame(['audio/wav'], $this->getSupportedOptionValues($model, OptionEnum::outputMimeType()));
+        self::assertSame([], $this->parseSingleModelMetadata('gpt-realtime-2.1')->getSupportedCapabilities());
+    }
+
     /**
      * Tests that sampling option support is advertised for exactly the right models.
      *
